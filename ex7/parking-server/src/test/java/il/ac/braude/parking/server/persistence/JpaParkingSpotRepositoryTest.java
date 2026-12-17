@@ -196,25 +196,25 @@ class JpaParkingSpotRepositoryTest {
     @Test
     @Order(5)
     void test05_staleVersionAndEntityNonSerializableEnforced() throws Exception {
-        // 1. Entity vs. DTO separation: the @Entity must NOT be Serializable, the DTO record must be
+        // entity stays on the server, only the DTO goes over the socket
         assertFalse(new ParkingSpotEntity() instanceof Serializable,
-                "ParkingSpotEntity must NOT implement java.io.Serializable (Entity stays inside parking-server)");
+                "ParkingSpotEntity should not be Serializable");
         assertTrue(Serializable.class.isAssignableFrom(ParkingSpotDTO.class),
-                "ParkingSpotDTO must implement java.io.Serializable (DTO crosses OCSF+ sockets)");
+                "ParkingSpotDTO should be Serializable");
 
-        // 2. Reserve EV-02 at version 1 -> version 2
+        // v1 -> v2
         Optional<ParkingSpotDTO> reserved = repository.reserveSpot("EV-02", "S-1001", 1);
-        assertTrue(reserved.isPresent(), "Reservation of EV-02 at version 1 must succeed");
+        assertTrue(reserved.isPresent(), "reserve EV-02 at v1 should work");
         assertEquals(2, reserved.get().version());
 
-        // 3. Release EV-02 as the owner -> version 3
+        // v2 -> v3
         Optional<ParkingSpotDTO> released = repository.releaseSpot("EV-02", "S-1001");
-        assertTrue(released.isPresent(), "Owner release of EV-02 must succeed");
+        assertTrue(released.isPresent(), "owner release should work");
         assertEquals(3, released.get().version());
 
-        // 4. Stale expectedVersion = 1 must be rejected and leave the row untouched
+        // old version 1 should fail and not change the row
         Optional<ParkingSpotDTO> stale = repository.reserveSpot("EV-02", "S-2002", 1);
-        assertTrue(stale.isEmpty(), "Reservation with stale expectedVersion = 1 must return Optional.empty()");
+        assertTrue(stale.isEmpty(), "stale version should be rejected");
 
         Optional<ParkingSpotDTO> current = repository.findById("EV-02");
         assertTrue(current.isPresent());
