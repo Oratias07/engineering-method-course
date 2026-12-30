@@ -110,22 +110,25 @@ public class ParkingDomainPatternsTest {
     @Test
     @Order(5)
     void test05_maintenanceSpotAndQuotaReleaseRecovery() throws Exception {
-        CoreReservationService core = new CoreReservationService(fakeRepo);
-        AuditLogReservationDecorator audit = new AuditLogReservationDecorator(core);
-        ReservationService service = new QuotaValidationDecorator(audit, 1, fakeRepo::countActiveReservations);
+        ReservationService service = new QuotaValidationDecorator(
+                new CoreReservationService(fakeRepo), 1, fakeRepo::countActiveReservations);
 
         ParkingSpotDTO maintenanceBefore = fakeRepo.findById("A-03").orElseThrow();
-        assertTrue(service.reserveSpot("A-03", "S-1001", 1).isEmpty());
+        assertEquals("MAINTENANCE", maintenanceBefore.status());
+        assertTrue(service.reserveSpot("A-03", "S-1001", maintenanceBefore.version()).isEmpty());
         assertEquals(maintenanceBefore, fakeRepo.findById("A-03").orElseThrow());
 
         assertTrue(service.reserveSpot("A-01", "S-1001", 1).isPresent());
+        assertEquals(1, fakeRepo.countActiveReservations("S-1001"));
+        assertTrue(service.reserveSpot("EV-01", "S-1001", 1).isEmpty(), "Quota of 1 must block a second spot");
+
         assertTrue(service.releaseSpot("A-01", "S-1001").isPresent());
         assertEquals(0, fakeRepo.countActiveReservations("S-1001"));
 
-        Optional<ParkingSpotDTO> ev = service.reserveSpot("EV-01", "S-1001", 1);
-        assertTrue(ev.isPresent());
-        assertEquals("S-1001", ev.get().reservedBy());
-        assertEquals(2, ev.get().version());
+        ParkingSpotDTO ev = service.reserveSpot("EV-01", "S-1001", 1).orElseThrow();
+        assertEquals("RESERVED", ev.status());
+        assertEquals("S-1001", ev.reservedBy());
+        assertEquals(2, ev.version());
     }
 
     @Test
